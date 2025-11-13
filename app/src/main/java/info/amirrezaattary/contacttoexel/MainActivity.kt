@@ -102,18 +102,39 @@ fun getAllContacts(resolver: ContentResolver): List<Pair<String, String>> {
     val list = mutableListOf<Pair<String, String>>()
     val cursor = resolver.query(
         ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-        null, null, null, null
+        arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER
+        ),
+        null, null, null
     )
+
     cursor?.use {
         val nameIndex = it.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
         val numberIndex = it.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
         while (it.moveToNext()) {
-            val name = it.getString(nameIndex)
-            val number = it.getString(numberIndex)
-            list.add(Pair(name, number))
+            val name = it.getString(nameIndex)?.trim() ?: ""
+            var number = it.getString(numberIndex) ?: ""
+
+            // حذف فاصله، خط تیره، پرانتز و غیره
+            number = number.replace("[^+0-9]".toRegex(), "")
+
+            // یکسان‌سازی فرمت شماره‌ها:
+            number = when {
+                number.startsWith("+98") -> number.replace("+98", "0")
+                number.startsWith("0098") -> number.replaceFirst("0098", "0")
+                else -> number
+            }
+
+            // فقط شماره‌هایی که حداقل 10 رقم دارند
+            if (number.length >= 10) {
+                list.add(Pair(name, number))
+            }
         }
     }
-    return list
+
+    // حذف شماره‌های تکراری
+    return list.distinctBy { it.second }
 }
 
 fun exportContactsToExcel(context: android.content.Context, contacts: List<Pair<String, String>>): File {
